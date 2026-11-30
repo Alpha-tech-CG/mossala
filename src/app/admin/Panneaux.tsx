@@ -482,7 +482,9 @@ function NumeroPrive({ id }: { id: string }) {
   );
 }
 
-export function PanneauPros({ pros, agir }: { pros: Api.ProAdmin[]; agir: Agir }) {
+/** Artisans et magasins sont gérés dans deux sections distinctes : `pros` ne contient qu'un type. */
+export function PanneauPros({ type, pros, agir }: { type: Api.ProAdmin["type"]; pros: Api.ProAdmin[]; agir: Agir }) {
+  const magasin = type === "boutique";
   const [filtre, setFiltre] = useState<"en_verification" | "verifie" | "suspendu" | "tous">(
     pros.some((p) => p.statut === "en_verification") ? "en_verification" : "tous",
   );
@@ -501,11 +503,10 @@ export function PanneauPros({ pros, agir }: { pros: Api.ProAdmin[]; agir: Agir }
         onRecherche={setRecherche}
         exporter={() =>
           telechargerCsv(
-            "professionnels",
+            magasin ? "magasins" : "artisans",
             liste.map((p) => ({
               nom: p.nom,
-              type: p.type,
-              metier: p.libelleMetier,
+              [magasin ? "specialite" : "metier"]: p.libelleMetier,
               ville: p.ville,
               quartier: p.quartier,
               statut: p.statut,
@@ -522,11 +523,13 @@ export function PanneauPros({ pros, agir }: { pros: Api.ProAdmin[]; agir: Agir }
         ]}
       />
       <p className="text-xs text-muted-foreground">
-        Un profil n’apparaît sur le site qu’une fois vérifié (pièce d’identité, références). Un profil suspendu
+        {magasin
+          ? "Un magasin n’apparaît sur le site qu’une fois vérifié (pièce d’identité du gérant, adresse du magasin)."
+          : "Un artisan n’apparaît sur le site qu’une fois vérifié (pièce d’identité, références)."} Un profil suspendu
         disparaît du site sans être supprimé. La mise à jour du site public peut prendre quelques minutes.
       </p>
       {liste.length === 0 ? (
-        <Vide>Aucun professionnel ici.</Vide>
+        <Vide>{magasin ? "Aucun magasin ici." : "Aucun artisan ici."}</Vide>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {liste.map((p) => {

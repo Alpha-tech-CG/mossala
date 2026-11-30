@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Flag,
   Hammer,
+  Store,
   History,
   ImageIcon,
   LayoutDashboard,
@@ -105,7 +106,8 @@ const GROUPES = [
   {
     titre: "Professionnels et clients",
     sections: [
-      { id: "pros", label: "Professionnels", Icon: Hammer, perm: "pros" },
+      { id: "artisans", label: "Artisans", Icon: Hammer, perm: "pros" },
+      { id: "magasins", label: "Magasins", Icon: Store, perm: "pros" },
       { id: "clients", label: "Clients", Icon: Users, perm: "clients" },
     ],
   },
@@ -280,8 +282,10 @@ export function Backoffice() {
     switch (o) {
       case "avis":
         return alertesAvis(donnees.avis, donnees.signalements).length;
-      case "pros":
-        return donnees.pros.filter((p) => p.statut === "en_verification").length;
+      case "artisans":
+        return donnees.pros.filter((p) => p.type === "artisan" && p.statut === "en_verification").length;
+      case "magasins":
+        return donnees.pros.filter((p) => p.type === "boutique" && p.statut === "en_verification").length;
       case "realisations":
         return donnees.realisations.filter((r) => !r.verifiee).length;
       case "contacts":
@@ -470,8 +474,13 @@ export function Backoffice() {
                 <PanneauAvis avis={donnees.avis} signalements={donnees.signalements} agir={agir} />
               ) : vue === "commentaires" ? (
                 <PanneauCommentaires commentaires={donnees.commentaires} agir={agir} />
-              ) : vue === "pros" ? (
-                <PanneauPros pros={donnees.pros} agir={agir} />
+              ) : vue === "artisans" || vue === "magasins" ? (
+                <PanneauPros
+                  key={vue}
+                  type={vue === "artisans" ? "artisan" : "boutique"}
+                  pros={donnees.pros.filter((p) => p.type === (vue === "artisans" ? "artisan" : "boutique"))}
+                  agir={agir}
+                />
               ) : vue === "realisations" ? (
                 <PanneauRealisations realisations={donnees.realisations} agir={agir} />
               ) : vue === "contacts" ? (

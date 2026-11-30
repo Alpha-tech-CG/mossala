@@ -390,7 +390,8 @@ export function TableauDeBord({ d, ouvrir }: { d: Donnees; ouvrir: (o: Onglet) =
   const aFaire = [
     { o: "avis" as const, n: alertesAvis(d.avis, d.signalements).length, t: "Alertes sur des avis" },
     { o: "signalements" as const, n: d.signalements.filter((s) => s.statut === "nouveau").length, t: "Signalements à traiter" },
-    { o: "pros" as const, n: d.pros.filter((p) => p.statut === "en_verification").length, t: "Professionnels à vérifier" },
+    { o: "artisans" as const, n: d.pros.filter((p) => p.type === "artisan" && p.statut === "en_verification").length, t: "Artisans à vérifier" },
+    { o: "magasins" as const, n: d.pros.filter((p) => p.type === "boutique" && p.statut === "en_verification").length, t: "Magasins à vérifier" },
     { o: "realisations" as const, n: d.realisations.filter((r) => !r.verifiee).length, t: "Réalisations à vérifier" },
     { o: "contacts" as const, n: d.contacts.filter((c) => c.statut === "nouveau").length, t: "Messages non traités" },
     { o: "annonceurs" as const, n: d.demandesAnnonceurs.filter((x) => x.statut === "nouveau").length, t: "Annonceurs à rappeler" },
@@ -457,7 +458,7 @@ export function TableauDeBord({ d, ouvrir }: { d: Donnees; ouvrir: (o: Onglet) =
           serie={stats.note.serie}
           onClick={() => ouvrir("avis")}
         />
-        <Tuile label="Nouveaux professionnels" valeur={nombre(stats.pros.n)} delta={stats.pros.delta} serie={stats.pros.serie} onClick={() => ouvrir("pros")} />
+        <Tuile label="Nouveaux professionnels" valeur={nombre(stats.pros.n)} delta={stats.pros.delta} serie={stats.pros.serie} onClick={() => ouvrir("artisans")} />
         <Tuile label="Nouveaux clients" valeur={nombre(stats.clients.n)} delta={stats.clients.delta} serie={stats.clients.serie} onClick={() => ouvrir("clients")} />
       </div>
 
