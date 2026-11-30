@@ -240,7 +240,7 @@ const avis = (o = {}) => ({
   experience: "prestation",
   date: "2026-10",
   texte: "Travail propre.",
-  statut: "a_moderer",
+  statut: "publie",
   verifie: false,
   motifRefus: null,
   modereLe: null,
@@ -248,19 +248,22 @@ const avis = (o = {}) => ({
   ...o,
 });
 await cas("un anonyme ne laisse pas d'avis", assertFails(setDoc(doc(anonyme, "avis/artisan_alice_bob"), avis())));
-await cas("bob ne peut pas publier lui-même son avis", assertFails(setDoc(doc(bob, "avis/artisan_alice_bob"), avis({ statut: "publie" }))));
+await cas("bob ne dépose pas un avis déjà retiré", assertFails(setDoc(doc(bob, "avis/artisan_alice_bob"), avis({ statut: "refuse" }))));
+await cas("bob ne lève pas lui-même une alerte", assertFails(setDoc(doc(bob, "avis/artisan_alice_bob"), avis({ alerte: "faux_positif" }))));
 await cas("bob ne peut pas se déclarer vérifié", assertFails(setDoc(doc(bob, "avis/artisan_alice_bob"), avis({ verifie: true }))));
 await cas("identifiant libre refusé (un avis par pro)", assertFails(setDoc(doc(bob, "avis/x1"), avis())));
 await cas("alice ne s'évalue pas elle-même", assertFails(setDoc(doc(alice, "avis/artisan_alice_alice"), avis({ auteurId: "alice" }))));
-await cas("bob laisse un avis à modérer", assertSucceeds(setDoc(doc(bob, "avis/artisan_alice_bob"), avis())));
+await cas("l'avis de bob est publié immédiatement", assertSucceeds(setDoc(doc(bob, "avis/artisan_alice_bob"), avis())));
 await cas("bob ne laisse pas un deuxième avis", assertFails(setDoc(doc(bob, "avis/artisan_alice_bob"), avis({ texte: "Encore" }))));
 await cas("bob relit son avis", assertSucceeds(getDoc(doc(bob, "avis/artisan_alice_bob"))));
-await cas("chloe ne voit pas un avis non publié", assertFails(getDoc(doc(chloe, "avis/artisan_alice_bob"))));
+await cas("chloe voit l'avis tout de suite", assertSucceeds(getDoc(doc(chloe, "avis/artisan_alice_bob"))));
 await cas("alice ne modère pas l'avis la concernant", assertFails(updateDoc(doc(alice, "avis/artisan_alice_bob"), { statut: "refuse", motifRefus: "x", modereLe: serverTimestamp() })));
 await cas(
-  "l'équipe publie l'avis et confirme l'expérience",
-  assertSucceeds(updateDoc(doc(equipe, "avis/artisan_alice_bob"), { statut: "publie", verifie: true, modereLe: serverTimestamp() })),
+  "l'équipe classe l'alerte en faux positif et confirme l'expérience",
+  assertSucceeds(updateDoc(doc(equipe, "avis/artisan_alice_bob"), { alerte: "faux_positif", verifie: true, modereLe: serverTimestamp() })),
 );
+await cas("décision d'alerte inconnue refusée", assertFails(updateDoc(doc(equipe, "avis/artisan_alice_bob"), { alerte: "bof", modereLe: serverTimestamp() })));
+await cas("l'équipe ne remet pas un avis « à modérer »", assertFails(updateDoc(doc(equipe, "avis/artisan_alice_bob"), { statut: "a_moderer", modereLe: serverTimestamp() })));
 await cas("l'équipe ne réécrit pas le texte d'un avis", assertFails(updateDoc(doc(equipe, "avis/artisan_alice_bob"), { texte: "Modifié", modereLe: serverTimestamp() })));
 await cas("un anonyme lit un avis publié", assertSucceeds(getDoc(doc(anonyme, "avis/artisan_alice_bob"))));
 await cas(
@@ -271,7 +274,10 @@ await cas("un anonyme ne liste pas tous les avis", assertFails(getDocs(collectio
 await cas("l'équipe liste tous les avis", assertSucceeds(getDocs(collection(equipe, "avis"))));
 await cas("bob ne supprime pas son avis", assertFails(deleteDoc(doc(bob, "avis/artisan_alice_bob"))));
 
-console.log("Réponse du professionnel à un avis");
+console.log("Réponse et « j'aime » du professionnel sur un avis");
+await cas("alice aime l'avis la concernant", assertSucceeds(updateDoc(doc(alice, "avis/artisan_alice_bob"), { aimeParPro: true })));
+await cas("chloe n'aime pas à la place du pro", assertFails(updateDoc(doc(chloe, "avis/artisan_alice_bob"), { aimeParPro: true })));
+await cas("le j'aime ne permet pas de changer la note", assertFails(updateDoc(doc(alice, "avis/artisan_alice_bob"), { aimeParPro: false, note: 5 })));
 await cas(
   "alice répond publiquement à l'avis la concernant",
   assertSucceeds(updateDoc(doc(alice, "avis/artisan_alice_bob"), { reponse: "Merci Bob !", reponduLe: serverTimestamp() })),
@@ -320,8 +326,12 @@ await cas("un membre ne lit pas la fiche d'un autre", assertFails(getDoc(doc(mod
 await cas("personne n'écrit une fiche d'équipe directement", assertFails(setDoc(doc(owner, "equipe/x"), ficheEquipe())));
 await cas("un membre ne s'octroie pas de droits", assertFails(setDoc(doc(moderateur, "equipe/moderateur"), { permissions: ["pros"] }, { merge: true })));
 await cas(
-  "un modérateur (droit avis) modère un avis",
-  assertSucceeds(updateDoc(doc(moderateur, "avis/artisan_alice_bob"), { statut: "publie", verifie: false, motifRefus: null, modereLe: serverTimestamp() })),
+  "un modérateur (droit avis) retire un faux avis",
+  assertSucceeds(updateDoc(doc(moderateur, "avis/artisan_alice_bob"), { statut: "refuse", alerte: "faux_avis", motifRefus: "Avis faux ou suspect", modereLe: serverTimestamp() })),
+);
+await cas(
+  "un modérateur remet l'avis en ligne",
+  assertSucceeds(updateDoc(doc(moderateur, "avis/artisan_alice_bob"), { statut: "publie", alerte: "faux_positif", motifRefus: null, modereLe: serverTimestamp() })),
 );
 await cas("un modérateur n'a pas le droit sur les pros", assertFails(updateDoc(doc(moderateur, "pros/alice"), { statut: "verifie" })));
 await cas("un modérateur sans droit clients ne lit pas les comptes", assertFails(getDoc(doc(moderateur, "comptes/bob"))));
@@ -363,6 +373,9 @@ await cas(
   "un anonyme lit les commentaires visibles",
   assertSucceeds(getDocs(query(collection(anonyme, "commentaires"), where("cibleId", "==", "alice_rc"), where("statut", "==", "visible")))),
 );
+await cas("alice (le pro) aime le commentaire de bob", assertSucceeds(updateDoc(doc(alice, "commentaires/c1"), { aimeParPro: true })));
+await cas("chloe n'aime pas au nom du pro", assertFails(updateDoc(doc(chloe, "commentaires/c1"), { aimeParPro: true })));
+await cas("le pro ne masque pas un commentaire via le j'aime", assertFails(updateDoc(doc(alice, "commentaires/c1"), { aimeParPro: true, statut: "masque" })));
 await cas("bob ne change pas le statut d'un commentaire", assertFails(updateDoc(doc(bob, "commentaires/c1"), { statut: "masque" })));
 await cas("un membre sans droit commentaires ne masque pas", assertFails(updateDoc(doc(moderateur, "commentaires/c4"), { statut: "masque" })));
 await cas("l'équipe masque un commentaire", assertSucceeds(updateDoc(doc(equipe, "commentaires/c1"), { statut: "masque" })));

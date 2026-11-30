@@ -254,7 +254,9 @@ service cloud.firestore {
       allow update: if peut('contacts') && changes().hasOnly(['statut']) && nouveau().statut in ['nouveau', 'traite'];
     }
 
-    // ——— Avis clients : un par client et par professionnel, publiés après modération ———
+    // ——— Avis clients : un par client et par professionnel, publiés dès l'envoi ———
+    // Aucune validation préalable : l'équipe (droit « avis ») traite seulement les alertes
+    // (faux positif ou retrait) et peut retirer / remettre en ligne un avis après coup.
     match /avis/{id} {
       function avisValide(d) {
         return d.keys().hasOnly(['cibleType', 'cibleId', 'cibleNom', 'auteurId', 'auteur', 'notes', 'note',
@@ -271,7 +273,7 @@ service cloud.firestore {
           && texteOuNull(d.date, 7)
           && texte(d.texte, 0, 1000);
       }
-      // Publics une fois publiés ; l'auteur relit le sien (savoir s'il a déjà donné son avis).
+      // Publics tant qu'ils ne sont pas retirés ; l'auteur relit le sien (savoir s'il a déjà donné son avis).
       allow get: if (connecte() && (resource == null || resource.data.auteurId == moi()))
         || resource.data.statut == 'publie'
         || admin();
@@ -281,17 +283,24 @@ service cloud.firestore {
         && nouveau().auteurId == moi()
         && nouveau().cibleId != moi()                                   // pas d'avis sur soi-même
         && id == nouveau().cibleType + '_' + nouveau().cibleId + '_' + moi()   // un seul avis par pro
-        && nouveau().statut == 'a_moderer'                               // seule l'équipe publie
+        && nouveau().statut == 'publie'                                  // publication immédiate
         && nouveau().verifie == false                                    // seule l'équipe confirme l'expérience
         && nouveau().motifRefus == null && nouveau().modereLe == null
         && nouveau().creeLe == request.time;
-      // Modération : publier, refuser (avec motif), confirmer l'expérience.
+      // Équipe : lever une alerte (faux positif), retirer (avec motif) ou remettre en ligne,
+      // confirmer l'expérience. Le texte et la note de l'auteur ne sont jamais modifiables.
       allow update: if peut('avis')
-        && changes().hasOnly(['statut', 'verifie', 'motifRefus', 'modereLe'])
-        && nouveau().statut in ['a_moderer', 'publie', 'refuse']
+        && changes().hasOnly(['statut', 'verifie', 'motifRefus', 'alerte', 'modereLe'])
+        && nouveau().statut in ['publie', 'refuse']
+        && nouveau().get('alerte', null) in [null, 'faux_positif', 'faux_avis']
         && nouveau().verifie is bool
         && texteOuNull(nouveau().motifRefus, 300)
         && nouveau().modereLe == request.time;
+      // Le professionnel ciblé « aime » un avis publié le concernant.
+      allow update: if connecte() && moi() == resource.data.cibleId
+        && resource.data.statut == 'publie'
+        && changes().hasOnly(['aimeParPro'])
+        && nouveau().aimeParPro is bool;
       // Le professionnel ciblé répond publiquement à un avis publié le concernant.
       allow update: if connecte() && moi() == resource.data.cibleId
         && resource.data.statut == 'publie'
@@ -323,6 +332,11 @@ service cloud.firestore {
         && nouveau().creeLe == request.time
         && proVerifie(nouveau().proId)
         && exists(/databases/$(database)/documents/pros/$(nouveau().proId)/realisations/$(nouveau().realisationId));
+      // Le professionnel de la réalisation « aime » un commentaire visible.
+      allow update: if connecte() && moi() == resource.data.proId
+        && resource.data.statut == 'visible'
+        && changes().hasOnly(['aimeParPro'])
+        && nouveau().aimeParPro is bool;
       // L'équipe masque ou réaffiche un commentaire.
       allow update: if peut('commentaires') && changes().hasOnly(['statut']) && nouveau().statut in ['visible', 'masque'];
       // L'auteur retire son commentaire ; l'équipe peut aussi le supprimer.

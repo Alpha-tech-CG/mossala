@@ -11,7 +11,7 @@
  * 4. Recommandation : score multicritère expliqué (proximité, qualité bayésienne, réactivité,
  *    disponibilité, confiance). Avec l'historique réel, on y ajoutera le filtrage collaboratif.
  */
-import type { AvisDoc } from "./backend/modele";
+import type { AvisDoc, SignalementDoc } from "./backend/modele";
 import type { Artisan } from "./data";
 import { CENTRES_QUARTIERS, distanceKm } from "./proximite";
 
@@ -79,6 +79,26 @@ export function scorerAvis(avis: AvisDoc[]): AvisScore[] {
     const probabilite = sigmoide(BIAIS + signaux.reduce((s, x) => s + x.poids, 0));
     return { avis: v, probabilite, signaux };
   });
+}
+
+/** Seuil à partir duquel un avis publié remonte dans les alertes de la console. */
+export const SEUIL_ALERTE = 0.5;
+
+export type AlerteAvis = AvisScore & { signalements: SignalementDoc[] };
+
+/**
+ * Alertes à traiter : avis publiés jugés suspects (score ≥ SEUIL_ALERTE) ou signalés par des
+ * visiteurs, sur lesquels l'équipe n'a pas encore tranché (alerte == null). Les avis restent
+ * en ligne pendant ce temps : l'équipe ne fait que lever l'alerte ou retirer l'avis.
+ */
+export function alertesAvis(avis: AvisDoc[], signalements: SignalementDoc[]): AlerteAvis[] {
+  const signales = new Map<string, SignalementDoc[]>();
+  for (const s of signalements)
+    if (s.cible === "avis" && s.statut === "nouveau") signales.set(s.cibleId, [...(signales.get(s.cibleId) ?? []), s]);
+  return scorerAvis(avis)
+    .map((x) => ({ ...x, signalements: signales.get(x.avis.id) ?? [] }))
+    .filter((x) => x.avis.statut === "publie" && !x.avis.alerte && (x.probabilite >= SEUIL_ALERTE || x.signalements.length > 0))
+    .sort((a, b) => b.signalements.length - a.signalements.length || b.probabilite - a.probabilite);
 }
 
 // ——— 2. Prévision (Holt) ———

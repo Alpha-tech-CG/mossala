@@ -30,13 +30,14 @@ export class AvisDejaDonne extends Error {
 }
 
 /**
- * Enregistre un avis « à modérer » : il n'est publié qu'après validation par l'équipe (backoffice).
+ * Publie un avis immédiatement : aucune validation préalable. L'équipe voit seulement les
+ * alertes (avis jugés suspects ou signalés) et peut retirer un avis après coup.
  * Lève AvisDejaDonne si le client a déjà évalué ce professionnel.
  */
 export async function publierAvis(a: NouvelAvis): Promise<void> {
   const base = {
     ...a,
-    statut: "a_moderer" as const,
+    statut: "publie" as const,
     verifie: false,
     motifRefus: null,
   };
@@ -46,7 +47,7 @@ export async function publierAvis(a: NouvelAvis): Promise<void> {
     const id = idAvis(a, auteurId);
     if (lireLocal().avis.some((v) => v.id === id)) throw new AvisDejaDonne();
     // reponse / reponduLe : vides tant que le pro n'a pas répondu
-    modifierLocal((b) => ({ ...b, avis: [{ ...base, id, auteurId, reponse: null, reponduLe: 0, creeLe: Date.now(), modereLe: 0 }, ...b.avis] }));
+    modifierLocal((b) => ({ ...b, avis: [{ ...base, id, auteurId, alerte: null, aimeParPro: false, reponse: null, reponduLe: 0, creeLe: Date.now(), modereLe: 0 }, ...b.avis] }));
     return;
   }
 
@@ -73,6 +74,16 @@ export async function repondreAvis(avisId: string, texte: string): Promise<void>
   const session = sessionActuelle();
   if (!session) throw Object.assign(new Error("non connecté"), { code: "permission-denied" });
   await updateDoc(doc(db(), "avis", avisId), { reponse: t || null, reponduLe: serverTimestamp() });
+}
+
+/** Le professionnel ciblé « aime » (ou n'aime plus) un avis publié le concernant. */
+export async function aimerAvis(avisId: string, aime: boolean): Promise<void> {
+  if (!BACKEND_ACTIF) {
+    modifierLocal((b) => ({ ...b, avis: b.avis.map((v) => (v.id === avisId ? { ...v, aimeParPro: aime } : v)) }));
+    return;
+  }
+  if (!sessionActuelle()) throw Object.assign(new Error("non connecté"), { code: "permission-denied" });
+  await updateDoc(doc(db(), "avis", avisId), { aimeParPro: aime });
 }
 
 export type NouveauSignalement = {

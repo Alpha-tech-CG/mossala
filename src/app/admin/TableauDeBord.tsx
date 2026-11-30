@@ -3,6 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus, Star } from "lucide-react";
 import type { Donnees, Onglet } from "./Backoffice";
+import { alertesAvis } from "@/lib/intelligence";
 
 /**
  * Tableau de bord de la console : ce qui est à traiter, les chiffres de la période choisie
@@ -387,7 +388,7 @@ export function TableauDeBord({ d, ouvrir }: { d: Donnees; ouvrir: (o: Onglet) =
   }, [d, periode, aujourdhui]);
 
   const aFaire = [
-    { o: "avis" as const, n: d.avis.filter((v) => v.statut === "a_moderer").length, t: "Avis à modérer" },
+    { o: "avis" as const, n: alertesAvis(d.avis, d.signalements).length, t: "Alertes sur des avis" },
     { o: "signalements" as const, n: d.signalements.filter((s) => s.statut === "nouveau").length, t: "Signalements à traiter" },
     { o: "pros" as const, n: d.pros.filter((p) => p.statut === "en_verification").length, t: "Professionnels à vérifier" },
     { o: "realisations" as const, n: d.realisations.filter((r) => !r.verifiee).length, t: "Réalisations à vérifier" },
@@ -498,7 +499,7 @@ export function TableauDeBord({ d, ouvrir }: { d: Donnees; ouvrir: (o: Onglet) =
           <Repartition
             parts={[
               { label: "Publiés", valeur: d.avis.filter((v) => v.statut === "publie").length, couleur: COULEURS.bon },
-              { label: "À modérer", valeur: d.avis.filter((v) => v.statut === "a_moderer").length, couleur: COULEURS.attention },
+              { label: "En alerte", valeur: alertesAvis(d.avis, d.signalements).length, couleur: COULEURS.attention },
               { label: "Refusés", valeur: d.avis.filter((v) => v.statut === "refuse").length, couleur: COULEURS.critique },
             ]}
           />

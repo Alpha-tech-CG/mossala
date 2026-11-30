@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
+  AlertTriangle,
   BadgeCheck,
   Check,
   Download,
@@ -16,9 +17,9 @@ import {
   ShieldOff,
   Star,
   Trash2,
-  X,
 } from "lucide-react";
 import { boutiques } from "@/lib/data";
+import { SEUIL_ALERTE, alertesAvis } from "@/lib/intelligence";
 import type * as Api from "@/lib/backend/admin";
 import { type AvisDoc, type ContactDoc, type SignalementDoc, moisLisible } from "@/lib/backend/modele";
 import type { Onglet } from "./Backoffice";
@@ -167,10 +168,14 @@ function Etoiles({ note }: { note: number }) {
 }
 
 // ——— Avis ———
+// Les avis sont publiés dès l'envoi. L'équipe ne décide pas de ce qui passe : elle voit les
+// alertes (avis jugés suspects par l'analyse ou signalés par des visiteurs) et, pour chacune,
+// classe « faux positif » (l'avis reste en ligne) ou retire l'avis. Un avis peut aussi être
+// retiré à tout moment (propos injurieux, données personnelles…) puis remis en ligne.
 
-const MOTIFS_REFUS = [
-  "Propos injurieux ou diffamatoires",
+const MOTIFS_RETRAIT = [
   "Avis faux ou suspect",
+  "Propos injurieux ou diffamatoires",
   "Ne concerne pas ce professionnel",
   "Contient des données personnelles",
   "Autre",
@@ -183,9 +188,9 @@ const EXPERIENCE = {
   contact: "A seulement pris contact",
 } as const;
 
-function Refuser({ onRefuser, libelle = "Refuser" }: { onRefuser: (motif: string) => Promise<void>; libelle?: string }) {
+function Retirer({ onRetirer, motifInitial }: { onRetirer: (motif: string) => Promise<void>; motifInitial?: string }) {
   const [ouvert, setOuvert] = useState(false);
-  const [motif, setMotif] = useState(MOTIFS_REFUS[0]);
+  const [motif, setMotif] = useState(motifInitial ?? MOTIFS_RETRAIT[0]);
   if (!ouvert)
     return (
       <button
@@ -193,21 +198,21 @@ function Refuser({ onRefuser, libelle = "Refuser" }: { onRefuser: (motif: string
         onClick={() => setOuvert(true)}
         className="flex items-center gap-1.5 rounded-lg bg-card px-3 py-2 text-xs font-bold text-destructive ring-1 ring-destructive/40"
       >
-        <X className="size-3.5" /> {libelle}
+        <EyeOff className="size-3.5" /> Retirer l’avis
       </button>
     );
   return (
     <span className="flex flex-wrap items-center gap-2 rounded-lg bg-destructive/5 p-1.5">
-      <label className="sr-only" htmlFor="motif-refus">
-        Motif du refus
+      <label className="sr-only" htmlFor="motif-retrait">
+        Motif du retrait
       </label>
-      <select id="motif-refus" value={motif} onChange={(e) => setMotif(e.target.value)} className="rounded-md border border-border bg-white px-2 py-1.5 text-xs">
-        {MOTIFS_REFUS.map((m) => (
+      <select id="motif-retrait" value={motif} onChange={(e) => setMotif(e.target.value)} className="rounded-md border border-border bg-white px-2 py-1.5 text-xs">
+        {MOTIFS_RETRAIT.map((m) => (
           <option key={m}>{m}</option>
         ))}
       </select>
-      <Action ton="danger" onClick={() => onRefuser(motif)}>
-        Confirmer
+      <Action ton="danger" onClick={() => onRetirer(motif)}>
+        Confirmer le retrait
       </Action>
       <button type="button" onClick={() => setOuvert(false)} className="px-1 text-xs font-semibold text-muted-foreground">
         Annuler
@@ -216,13 +221,28 @@ function Refuser({ onRefuser, libelle = "Refuser" }: { onRefuser: (motif: string
   );
 }
 
-export function PanneauAvis({ avis, agir }: { avis: AvisDoc[]; agir: Agir }) {
-  const [filtre, setFiltre] = useState<"a_moderer" | "publie" | "refuse" | "tous">("a_moderer");
+type FiltreAvis = "alertes" | "publie" | "refuse" | "tous";
+
+export function PanneauAvis({ avis, signalements, agir }: { avis: AvisDoc[]; signalements: SignalementDoc[]; agir: Agir }) {
+  const alertes = alertesAvis(avis, signalements);
+  const [filtre, setFiltre] = useState<FiltreAvis>(alertes.length ? "alertes" : "publie");
   const [recherche, setRecherche] = useState("");
+  const rang = new Map(alertes.map((x, i) => [x.avis.id, i]));
+  const parId = new Map(alertes.map((x) => [x.avis.id, x]));
+  const anciens = avis.filter((v) => v.statut === "a_moderer");
   const liste = avis.filter(
-    (v) => (filtre === "tous" || v.statut === filtre) && correspond(recherche, v.auteur, v.cibleNom, v.texte),
+    (v) =>
+      (filtre === "tous" ||
+        (filtre === "alertes" ? parId.has(v.id) : filtre === "publie" ? v.statut === "publie" : v.statut === "refuse")) &&
+      correspond(recherche, v.auteur, v.cibleNom, v.texte),
   );
-  const moderer = (v: AvisDoc, action: string, champs: Partial<Pick<AvisDoc, "statut" | "verifie" | "motifRefus">>) =>
+  if (filtre === "alertes") liste.sort((a, b) => (rang.get(a.id) ?? 0) - (rang.get(b.id) ?? 0));
+
+  const decider = (
+    v: AvisDoc,
+    action: string,
+    champs: Partial<Pick<AvisDoc, "statut" | "verifie" | "motifRefus" | "alerte">>,
+  ) =>
     agir((a) =>
       a.modererAvis(
         v.id,
@@ -230,6 +250,7 @@ export function PanneauAvis({ avis, agir }: { avis: AvisDoc[]; agir: Agir }) {
           statut: champs.statut ?? v.statut,
           verifie: champs.verifie ?? v.verifie,
           motifRefus: champs.motifRefus === undefined ? v.motifRefus : champs.motifRefus,
+          alerte: champs.alerte === undefined ? v.alerte : champs.alerte,
         },
         action,
         `Avis de ${v.auteur} sur ${v.cibleNom}`,
@@ -248,7 +269,8 @@ export function PanneauAvis({ avis, agir }: { avis: AvisDoc[]; agir: Agir }) {
             "avis",
             liste.map((v) => ({
               recu_le: dateCsv(v.creeLe),
-              statut: v.statut,
+              statut: v.statut === "refuse" ? "retire" : "en_ligne",
+              alerte: v.alerte ?? "",
               cible: v.cibleType,
               professionnel: v.cibleNom,
               auteur: v.auteur,
@@ -258,28 +280,45 @@ export function PanneauAvis({ avis, agir }: { avis: AvisDoc[]; agir: Agir }) {
               experience_confirmee: v.verifie,
               mois: v.date,
               commentaire: v.texte,
-              motif_refus: v.motifRefus,
+              motif_retrait: v.motifRefus,
             })),
           )
         }
         options={[
-          { id: "a_moderer", label: "À modérer", n: avis.filter((v) => v.statut === "a_moderer").length },
-          { id: "publie", label: "Publiés", n: avis.filter((v) => v.statut === "publie").length },
-          { id: "refuse", label: "Refusés", n: avis.filter((v) => v.statut === "refuse").length },
+          { id: "alertes", label: "Alertes", n: alertes.length },
+          { id: "publie", label: "En ligne", n: avis.filter((v) => v.statut === "publie").length },
+          { id: "refuse", label: "Retirés", n: avis.filter((v) => v.statut === "refuse").length },
           { id: "tous", label: "Tous", n: avis.length },
         ]}
       />
       <p className="text-xs text-muted-foreground">
-        Un avis n’est visible qu’une fois publié. « Expérience confirmée » ajoute le badge « Prestation confirmée » ou
-        « Achat confirmé » : à cocher seulement après avoir vérifié la prestation ou l’achat. Ne retirez jamais un avis
-        négatif parce qu’il est négatif.
+        Les avis sont publiés dès leur envoi : vous n’avez rien à valider. Les <strong>alertes</strong> regroupent les avis
+        jugés suspects par l’analyse ou signalés par des visiteurs. Pour chacune, classez « Faux positif » (l’avis reste
+        en ligne) ou retirez l’avis. Ne retirez jamais un avis parce qu’il est négatif.
       </p>
+      {anciens.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#fab219]/15 p-3 text-sm">
+          <span>
+            {anciens.length} ancien{anciens.length > 1 ? "s" : ""} avis déposé{anciens.length > 1 ? "s" : ""} avant la
+            publication immédiate {anciens.length > 1 ? "ne sont" : "n’est"} pas encore en ligne.
+          </span>
+          <Action
+            ton="principal"
+            onClick={async () => {
+              for (const v of anciens) await decider(v, "Ancien avis mis en ligne", { statut: "publie", motifRefus: null });
+            }}
+          >
+            <Check className="size-3.5" /> Tout mettre en ligne
+          </Action>
+        </div>
+      )}
       {liste.length === 0 ? (
-        <Vide>Aucun avis ici.</Vide>
+        <Vide>{filtre === "alertes" ? "Aucune alerte : tout est en ordre." : "Aucun avis ici."}</Vide>
       ) : (
         <ul className="space-y-3">
           {liste.map((v) => {
             const lien = lienPublic(v.cibleType, v.cibleId);
+            const alerte = parId.get(v.id);
             return (
               <Carte key={v.id}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -296,9 +335,14 @@ export function PanneauAvis({ avis, agir }: { avis: AvisDoc[]; agir: Agir }) {
                     </p>
                     <p className="mt-1 flex flex-wrap items-center gap-2 font-bold">
                       {v.auteur}
-                      {v.statut === "a_moderer" && <Pastille ton="attente">À modérer</Pastille>}
-                      {v.statut === "publie" && <Pastille ton="ok">Publié</Pastille>}
-                      {v.statut === "refuse" && <Pastille ton="non">Refusé</Pastille>}
+                      {v.statut === "refuse" ? (
+                        <Pastille ton="non">Retiré</Pastille>
+                      ) : v.statut === "a_moderer" ? (
+                        <Pastille ton="attente">Ancien avis en attente</Pastille>
+                      ) : (
+                        <Pastille ton="ok">En ligne</Pastille>
+                      )}
+                      {v.alerte === "faux_positif" && <Pastille ton="neutre">Alerte levée</Pastille>}
                       {v.verifie && <Pastille ton="ok">Expérience confirmée</Pastille>}
                     </p>
                   </div>
@@ -307,6 +351,32 @@ export function PanneauAvis({ avis, agir }: { avis: AvisDoc[]; agir: Agir }) {
                     <p className="mt-1 text-xs text-muted-foreground">Reçu le {dateHeure(v.creeLe)}</p>
                   </div>
                 </div>
+
+                {alerte && (
+                  <div className="mt-3 rounded-xl bg-destructive/5 p-3 ring-1 ring-destructive/20">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
+                      <AlertTriangle className="size-4 text-destructive" />
+                      {alerte.probabilite >= SEUIL_ALERTE ? `${Math.round(alerte.probabilite * 100)} % suspect` : "Signalé"}
+                      {alerte.signalements.length > 0 && (
+                        <span className="text-xs font-semibold text-muted-foreground">
+                          · {alerte.signalements.length} signalement{alerte.signalements.length > 1 ? "s" : ""} de visiteurs
+                        </span>
+                      )}
+                    </p>
+                    <ul className="mt-2 flex flex-wrap gap-1.5">
+                      {alerte.signaux.map((s) => (
+                        <li key={s.id} className="rounded-full bg-card px-2.5 py-1 text-xs ring-1 ring-border">
+                          {s.libelle}
+                        </li>
+                      ))}
+                      {alerte.signalements.map((s) => (
+                        <li key={s.id} className="rounded-full bg-card px-2.5 py-1 text-xs ring-1 ring-border">
+                          Signalé : {s.motif}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 <p className="mt-3 text-sm whitespace-pre-line">{v.texte || <em className="text-muted-foreground">Sans commentaire</em>}</p>
 
@@ -328,53 +398,55 @@ export function PanneauAvis({ avis, agir }: { avis: AvisDoc[]; agir: Agir }) {
                       <dd className="inline font-semibold text-foreground">{n}/5</dd>
                     </div>
                   ))}
-                  {v.motifRefus && (
+                  {v.motifRefus && v.statut === "refuse" && (
                     <div className="sm:col-span-2">
-                      <dt className="inline font-semibold text-destructive">Motif du refus : </dt>
+                      <dt className="inline font-semibold text-destructive">Motif du retrait : </dt>
                       <dd className="inline">{v.motifRefus}</dd>
                     </div>
                   )}
                 </dl>
 
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
-                  {v.statut !== "publie" && (
-                    <>
-                      <Action ton="principal" onClick={() => moderer(v, "Avis publié", { statut: "publie", motifRefus: null })}>
-                        <Check className="size-3.5" /> Publier
-                      </Action>
-                      {!v.verifie && (v.experience === "prestation" || v.experience === "achat") && (
-                        <Action onClick={() => moderer(v, "Avis publié (expérience confirmée)", { statut: "publie", verifie: true, motifRefus: null })}>
-                          <BadgeCheck className="size-3.5" /> Publier avec expérience confirmée
-                        </Action>
-                      )}
-                    </>
+                  {alerte && (
+                    <Action ton="principal" onClick={() => decider(v, "Alerte classée faux positif", { alerte: "faux_positif" })}>
+                      <Check className="size-3.5" /> Faux positif : laisser en ligne
+                    </Action>
+                  )}
+                  {v.statut !== "refuse" && (
+                    <Retirer
+                      motifInitial={alerte ? "Avis faux ou suspect" : undefined}
+                      onRetirer={(motif) =>
+                        decider(v, "Avis retiré", {
+                          statut: "refuse",
+                          motifRefus: motif,
+                          alerte: motif === "Avis faux ou suspect" ? "faux_avis" : v.alerte,
+                        })
+                      }
+                    />
                   )}
                   {v.statut === "publie" &&
                     (v.verifie ? (
-                      <Action onClick={() => moderer(v, "Confirmation d’expérience retirée", { verifie: false })}>Retirer la confirmation</Action>
+                      <Action onClick={() => decider(v, "Confirmation d’expérience retirée", { verifie: false })}>Retirer la confirmation</Action>
                     ) : (
                       (v.experience === "prestation" || v.experience === "achat") && (
-                        <Action onClick={() => moderer(v, "Expérience confirmée", { verifie: true })}>
+                        <Action onClick={() => decider(v, "Expérience confirmée", { verifie: true })}>
                           <BadgeCheck className="size-3.5" /> Confirmer l’expérience
                         </Action>
                       )
                     ))}
-                  {v.statut !== "refuse" && (
-                    <Refuser
-                      libelle={v.statut === "publie" ? "Dépublier" : "Refuser"}
-                      onRefuser={(motif) =>
-                        moderer(v, v.statut === "publie" ? "Avis dépublié" : "Avis refusé", { statut: "refuse", motifRefus: motif })
-                      }
-                    />
-                  )}
                   {v.statut === "refuse" && (
-                    <Action
-                      ton="danger"
-                      confirmer="Supprimer définitivement cet avis ? Cette action est irréversible."
-                      onClick={() => agir((a) => a.supprimerAvis(v.id, `Avis de ${v.auteur} sur ${v.cibleNom}`))}
-                    >
-                      <Trash2 className="size-3.5" /> Supprimer
-                    </Action>
+                    <>
+                      <Action onClick={() => decider(v, "Avis remis en ligne", { statut: "publie", motifRefus: null, alerte: "faux_positif" })}>
+                        <RotateCcw className="size-3.5" /> Remettre en ligne
+                      </Action>
+                      <Action
+                        ton="danger"
+                        confirmer="Supprimer définitivement cet avis ? Cette action est irréversible."
+                        onClick={() => agir((a) => a.supprimerAvis(v.id, `Avis de ${v.auteur} sur ${v.cibleNom}`))}
+                      >
+                        <Trash2 className="size-3.5" /> Supprimer
+                      </Action>
+                    </>
                   )}
                 </div>
               </Carte>

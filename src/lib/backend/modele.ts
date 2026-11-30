@@ -83,7 +83,17 @@ export function versRealisation(id: string, d: Record<string, unknown>): Realisa
 
 // ——— Avis, messages de contact et signalements (modération dans le backoffice /admin) ———
 
+/**
+ * « publie » dès l'envoi : aucun avis n'attend de validation. « refuse » = retiré par l'équipe
+ * (faux avis confirmé, propos injurieux…). « a_moderer » ne subsiste que pour les anciens avis
+ * déposés avant la publication immédiate.
+ */
 export type StatutAvis = "a_moderer" | "publie" | "refuse";
+/**
+ * Décision de l'équipe sur une alerte (avis jugé suspect par l'analyse ou signalé) :
+ * « faux_positif » = l'avis reste publié et l'alerte disparaît ; « faux_avis » = avis retiré.
+ */
+export type DecisionAlerte = "faux_positif" | "faux_avis";
 export type CibleAvis = "artisan" | "magasin";
 export type Recommandation = "oui" | "reserves" | "non";
 export type ExperienceAvis = "prestation" | "achat" | "devis" | "contact";
@@ -110,6 +120,10 @@ export type AvisDoc = {
   /** expérience (prestation ou achat) confirmée par l'équipe : seul un avis vérifié porte le badge */
   verifie: boolean;
   motifRefus: string | null;
+  /** décision de l'équipe sur l'alerte de cet avis (null : aucune décision prise) */
+  alerte: DecisionAlerte | null;
+  /** le professionnel ciblé a « aimé » cet avis (cœur visible publiquement) */
+  aimeParPro: boolean;
   /** réponse publique du professionnel à cet avis (null tant qu'il n'a pas répondu) */
   reponse: string | null;
   reponduLe: number;
@@ -131,9 +145,11 @@ export function versAvis(id: string, d: Record<string, unknown>): AvisDoc {
     experience: (d.experience as ExperienceAvis | undefined) ?? "contact",
     date: (d.date as string | undefined) || null,
     texte: String(d.texte ?? ""),
-    statut: (d.statut as StatutAvis | undefined) ?? "a_moderer",
+    statut: (d.statut as StatutAvis | undefined) ?? "publie",
     verifie: Boolean(d.verifie),
     motifRefus: (d.motifRefus as string | undefined) || null,
+    alerte: d.alerte === "faux_positif" || d.alerte === "faux_avis" ? d.alerte : null,
+    aimeParPro: Boolean(d.aimeParPro),
     reponse: (d.reponse as string | undefined) || null,
     reponduLe: millis(d.reponduLe as Horodatage),
     creeLe: millis(d.creeLe as Horodatage),
@@ -357,7 +373,7 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 /** Libellé lisible de chaque permission (cases à cocher de la section Équipe). */
 export const LIBELLES_PERMISSIONS: Record<Permission, string> = {
-  avis: "Modérer les avis",
+  avis: "Traiter les alertes d’avis",
   commentaires: "Modérer les commentaires",
   signalements: "Traiter les signalements",
   realisations: "Vérifier les réalisations",
@@ -369,6 +385,37 @@ export const LIBELLES_PERMISSIONS: Record<Permission, string> = {
   metiers: "Décider des métiers proposés",
 };
 
+/**
+ * Missions types : un modèle de poste qui coche d'un coup les bonnes tâches. Le responsable
+ * peut ensuite ajuster les cases et préciser la mission en quelques mots.
+ */
+export const MISSIONS_TYPES: { id: string; titre: string; detail: string; permissions: Permission[] }[] = [
+  {
+    id: "moderation",
+    titre: "Modération",
+    detail: "Traite les alertes d’avis suspects, les commentaires et les signalements des visiteurs.",
+    permissions: ["avis", "commentaires", "signalements"],
+  },
+  {
+    id: "verification",
+    titre: "Vérification des pros",
+    detail: "Vérifie les nouveaux professionnels et les photos de réalisations.",
+    permissions: ["pros", "realisations"],
+  },
+  {
+    id: "support",
+    titre: "Service client",
+    detail: "Répond aux messages de contact et consulte les comptes clients.",
+    permissions: ["contacts", "clients"],
+  },
+  {
+    id: "commercial",
+    titre: "Commercial",
+    detail: "Suit les annonceurs, gère les publicités et les métiers proposés.",
+    permissions: ["annonceurs", "publicites", "metiers"],
+  },
+];
+
 export type RoleEquipe = "owner" | "membre";
 
 /** equipe/{uid} : un membre de l'équipe de la console, créé par le responsable. */
@@ -378,6 +425,8 @@ export type MembreDoc = {
   /** numéro ou email qui identifie le compte (lisible dans la console) */
   identifiant: string;
   role: RoleEquipe;
+  /** mission confiée, en quelques mots (« Modération des avis, week-end ») */
+  mission: string;
   permissions: Permission[];
   actif: boolean;
   /** uid du responsable qui a créé ou modifié ce membre */
@@ -393,6 +442,7 @@ export function versMembre(id: string, d: Record<string, unknown>): MembreDoc {
     nom: String(d.nom ?? ""),
     identifiant: String(d.identifiant ?? ""),
     role: d.role === "owner" ? "owner" : "membre",
+    mission: String(d.mission ?? ""),
     permissions: PERMISSIONS.filter((p) => perms.includes(p)),
     actif: d.actif !== false,
     parId: String(d.parId ?? ""),
@@ -435,6 +485,8 @@ export type CommentaireDoc = {
   parentId: string | null;
   texte: string;
   statut: StatutCommentaire;
+  /** le professionnel de la réalisation a « aimé » ce commentaire */
+  aimeParPro: boolean;
   creeLe: number;
 };
 
@@ -450,6 +502,7 @@ export function versCommentaire(id: string, d: Record<string, unknown>): Comment
     parentId: (d.parentId as string | undefined) || null,
     texte: String(d.texte ?? ""),
     statut: d.statut === "masque" ? "masque" : "visible",
+    aimeParPro: Boolean(d.aimeParPro),
     creeLe: millis(d.creeLe as Horodatage),
   };
 }

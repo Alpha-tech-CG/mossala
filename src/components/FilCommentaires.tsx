@@ -1,9 +1,18 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { CornerDownRight, Loader2, MessageCircle, Send, Trash2 } from "lucide-react";
+import { CornerDownRight, Heart, Loader2, MessageCircle, Send, Trash2 } from "lucide-react";
 import { useCompte } from "@/lib/compte";
-import { estMonCommentaire, lireCommentaires, messageErreur, publierCommentaire, retirerCommentaire } from "@/lib/backend";
+import {
+  aimerCommentaire,
+  estMonCommentaire,
+  lireCommentaires,
+  messageErreur,
+  publierCommentaire,
+  retirerCommentaire,
+  suisLePro,
+} from "@/lib/backend";
+import { useSession } from "@/lib/session";
 import type { CommentaireDoc } from "@/lib/backend/modele";
 import { InscriptionClient } from "./Acces";
 import { Signaler } from "./Engagement";
@@ -27,12 +36,15 @@ function Bulle({
   proNom,
   onRepondre,
   onSupprimer,
+  onAimer,
 }: {
   c: CommentaireDoc;
   reponse?: boolean;
   proNom: string;
   onRepondre?: () => void;
   onSupprimer: (c: CommentaireDoc) => void;
+  /** présent seulement pour le professionnel de la réalisation */
+  onAimer?: (c: CommentaireDoc) => void;
 }) {
   return (
     <div className={reponse ? "flex gap-2" : ""}>
@@ -51,6 +63,22 @@ function Bulle({
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-1.5 text-xs text-muted-foreground">
           <span>{quand(c.creeLe)}</span>
+          {onAimer ? (
+            <button
+              type="button"
+              onClick={() => onAimer(c)}
+              aria-pressed={c.aimeParPro}
+              className={`flex items-center gap-1 font-semibold ${c.aimeParPro ? "text-destructive" : "hover:text-destructive"}`}
+            >
+              <Heart className={`size-3 ${c.aimeParPro ? "fill-current" : ""}`} /> {c.aimeParPro ? "Aimé" : "J’aime"}
+            </button>
+          ) : (
+            c.aimeParPro && (
+              <span className="flex items-center gap-1 font-semibold text-destructive">
+                <Heart className="size-3 fill-current" /> Aimé par {proNom}
+              </span>
+            )
+          )}
           {onRepondre && (
             <button type="button" onClick={onRepondre} className="font-semibold hover:text-primary">
               Répondre
@@ -71,6 +99,10 @@ function Bulle({
 /** Fil de commentaires d'une réalisation : façon réseau social (commentaires + réponses). */
 export function FilCommentaires({ proId, realisationId, proNom }: { proId: string; realisationId: string; proNom: string }) {
   const c = useCompte();
+  const s = useSession();
+  // Le professionnel de la réalisation commente, répond et aime même sans compte client.
+  const estPro = Boolean(s.session) && suisLePro(proId);
+  const peutEcrire = c.inscrit || estPro;
   const [ouvert, setOuvert] = useState(false);
   const [liste, setListe] = useState<CommentaireDoc[] | null>(null);
   const [texte, setTexte] = useState("");
@@ -93,7 +125,7 @@ export function FilCommentaires({ proId, realisationId, proNom }: { proId: strin
     if (liste === null) void charger();
   };
 
-  const moi = c.compte ? nomAuteur(c.compte.prenom, c.compte.nom) : "";
+  const moi = estPro ? proNom : c.compte ? nomAuteur(c.compte.prenom, c.compte.nom) : "";
 
   const envoyer = async (parentId: string | null, valeur: string) => {
     const t = valeur.trim();
@@ -121,6 +153,16 @@ export function FilCommentaires({ proId, realisationId, proNom }: { proId: strin
       setErreur(messageErreur(e));
     }
   };
+
+  const aimer = async (com: CommentaireDoc) => {
+    try {
+      await aimerCommentaire(com, !com.aimeParPro);
+      await charger();
+    } catch (e) {
+      setErreur(messageErreur(e));
+    }
+  };
+  const onAimer = estPro ? aimer : undefined;
 
   const racines = (liste ?? []).filter((x) => !x.parentId);
   const reponses = (id: string) => (liste ?? []).filter((x) => x.parentId === id);
@@ -155,15 +197,16 @@ export function FilCommentaires({ proId, realisationId, proNom }: { proId: strin
               <Bulle
                 c={r}
                 proNom={proNom}
-                onRepondre={c.inscrit ? () => { setRepondA(r.id); setTimeout(() => champReponse.current?.focus(), 0); } : undefined}
+                onRepondre={peutEcrire ? () => { setRepondA(r.id); setTimeout(() => champReponse.current?.focus(), 0); } : undefined}
                 onSupprimer={supprimer}
+                onAimer={onAimer}
               />
               {reponses(r.id).map((rep) => (
                 <div key={rep.id} className="ml-6">
-                  <Bulle c={rep} reponse proNom={proNom} onSupprimer={supprimer} />
+                  <Bulle c={rep} reponse proNom={proNom} onSupprimer={supprimer} onAimer={onAimer} />
                 </div>
               ))}
-              {repondA === r.id && c.inscrit && (
+              {repondA === r.id && peutEcrire && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -191,7 +234,7 @@ export function FilCommentaires({ proId, realisationId, proNom }: { proId: strin
       {erreur && <p className="mt-3 text-xs font-semibold text-destructive">{erreur}</p>}
 
       {/* Zone de rédaction d'un nouveau commentaire */}
-      {!c.pret ? null : c.inscrit ? (
+      {!c.pret ? null : peutEcrire ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();

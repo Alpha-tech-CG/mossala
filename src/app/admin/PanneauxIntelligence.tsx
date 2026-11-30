@@ -362,10 +362,10 @@ function FauxAvis({ d, ouvrir }: { d: Donnees; ouvrir: (o: Onglet) => void }) {
   const scores = useMemo(() => scorerAvis(d.avis).sort((a, b) => b.probabilite - a.probabilite), [d.avis]);
   const suspects = scores.filter((s) => s.probabilite >= 0.5);
   const tres = suspects.filter((s) => s.probabilite >= 0.8).length;
-  const aModerer = suspects.filter((s) => s.avis.statut === "a_moderer").length;
+  const aTraiter = suspects.filter((s) => s.avis.statut === "publie" && !s.avis.alerte).length;
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-      <Carte titre={`${suspects.length} avis suspects sur ${scores.length}`} sousTitre={`${tres} très suspects (≥ 80 %) · ${aModerer} encore à modérer`}>
+      <Carte titre={`${suspects.length} avis suspects sur ${scores.length}`} sousTitre={`${tres} très suspects (≥ 80 %) · ${aTraiter} alertes à traiter`}>
         {suspects.length === 0 ? (
           <p className="text-sm text-muted-foreground">Aucun avis suspect détecté.</p>
         ) : (
@@ -394,14 +394,14 @@ function FauxAvis({ d, ouvrir }: { d: Donnees; ouvrir: (o: Onglet) => void }) {
                 </ul>
                 <p className="mt-1.5 text-xs text-muted-foreground">
                   {new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(v.creeLe)} ·{" "}
-                  {v.statut === "a_moderer" ? "à modérer" : v.statut === "publie" ? "publié" : "refusé"}
+                  {v.statut === "refuse" ? "retiré" : v.alerte === "faux_positif" ? "en ligne · faux positif" : "en ligne"}
                 </p>
               </li>
             ))}
           </ul>
         )}
         <button type="button" onClick={() => ouvrir("avis")} className="mt-4 rounded-lg bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground">
-          Modérer les avis
+          Traiter les alertes
         </button>
       </Carte>
       <Carte titre="Comment le score est calculé" sousTitre="Régression logistique sur 6 signaux">

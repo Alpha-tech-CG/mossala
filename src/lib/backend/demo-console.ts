@@ -41,8 +41,7 @@ export function remplirDemo() {
     const notes = Object.fromEntries(c.criteres.map((k) => [k, noteAleatoire()]));
     const valeurs = Object.values(notes);
     const note = Math.round((valeurs.reduce((a, b) => a + b, 0) / valeurs.length) * 10) / 10;
-    const recent = Date.now() - creeLe < 4 * JOUR;
-    const statut = recent && Math.random() < 0.6 ? "a_moderer" : Math.random() < 0.88 ? "publie" : "refuse";
+    const statut = Math.random() < 0.94 ? "publie" : "refuse";
     const experience = c.type === "magasin" ? hasard(["achat", "achat", "achat", "devis"] as const) : hasard(["prestation", "prestation", "prestation", "devis", "contact"] as const);
     return {
       id: idLocal(),
@@ -60,10 +59,12 @@ export function remplirDemo() {
       statut,
       verifie: statut === "publie" && (experience === "prestation" || experience === "achat") && Math.random() < 0.7,
       motifRefus: statut === "refuse" ? hasard(["Avis faux ou suspect", "Propos injurieux ou diffamatoires", "Ne concerne pas ce professionnel"]) : null,
+      alerte: statut === "refuse" ? "faux_avis" : null,
+      aimeParPro: statut === "publie" && note >= 4 && Math.random() < 0.3,
       reponse: null,
       reponduLe: 0,
       creeLe,
-      modereLe: statut === "a_moderer" ? 0 : creeLe + JOUR,
+      modereLe: statut === "refuse" ? creeLe + JOUR : 0,
     };
   });
 
@@ -129,7 +130,8 @@ export function remplirDemo() {
       nom: "Merveille Okemba",
       identifiant: "+242 06 555 20 11",
       role: "membre",
-      permissions: ["avis", "signalements", "realisations"],
+      mission: "Modération : alertes d’avis, commentaires et signalements",
+      permissions: ["avis", "commentaires", "signalements"],
       actif: true,
       parId: "maquette",
       creeLe: dateRecente(60),
@@ -140,6 +142,7 @@ export function remplirDemo() {
       nom: "Prisca Samba",
       identifiant: "prisca@artopif.cg",
       role: "membre",
+      mission: "Service client et annonceurs",
       permissions: ["contacts", "annonceurs", "metiers"],
       actif: true,
       parId: "maquette",
@@ -196,9 +199,11 @@ export function ajouterAvisSuspects() {
       experience: "contact",
       date: null,
       texte: "",
-      statut: "a_moderer",
+      statut: "publie",
       verifie: false,
       motifRefus: null,
+      alerte: null,
+      aimeParPro: false,
       reponse: null,
       reponduLe: 0,
       creeLe: maintenant,

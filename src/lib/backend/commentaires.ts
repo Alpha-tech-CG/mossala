@@ -1,4 +1,4 @@
-import { addDoc, collection, deleteDoc, doc, getDocs, limit, orderBy, query, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { sessionActuelle } from "../session";
 import { BACKEND_ACTIF, estDemo } from "./actif";
 import { db } from "./firebase";
@@ -63,6 +63,7 @@ export async function publierCommentaire(n: NouveauCommentaire): Promise<void> {
       parentId: n.parentId,
       texte,
       statut: "visible",
+      aimeParPro: false,
       creeLe: Date.now(),
     };
     modifierLocal((b) => ({ ...b, commentaires: [...b.commentaires, commentaire] }));
@@ -82,6 +83,20 @@ export async function publierCommentaire(n: NouveauCommentaire): Promise<void> {
     statut: "visible",
     creeLe: serverTimestamp(),
   });
+}
+
+/** Le professionnel de la réalisation « aime » (ou n'aime plus) un commentaire. */
+export async function aimerCommentaire(c: CommentaireDoc, aime: boolean): Promise<void> {
+  if (local(c.proId)) {
+    modifierLocal((b) => ({ ...b, commentaires: b.commentaires.map((x) => (x.id === c.id ? { ...x, aimeParPro: aime } : x)) }));
+    return;
+  }
+  await updateDoc(doc(db(), "commentaires", c.id), { aimeParPro: aime });
+}
+
+/** Le compte connecté est-il le professionnel de cette réalisation ? */
+export function suisLePro(proId: string): boolean {
+  return sessionActuelle()?.id === proId;
 }
 
 /** L'auteur retire son propre commentaire (et, en maquette, ses réponses). */

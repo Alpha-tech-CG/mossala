@@ -89,7 +89,7 @@ export async function artisanInscrit(id: string): Promise<Artisan | null> {
 }
 
 /**
- * Avis publiés (validés par l'équipe) sur un artisan ou un magasin, les plus récents d'abord.
+ * Avis publiés (publication immédiate ; seuls les avis retirés par l'équipe sont exclus) sur un artisan ou un magasin, les plus récents d'abord.
  * Invalidation immédiate possible avec revalidateTag(`avis-${cibleId}`).
  */
 export async function avisPublies(cibleId: string): Promise<Avis[]> {
@@ -123,6 +123,7 @@ function versAvisPublic(v: AvisDoc): Avis {
     date: moisLisible(v.date, v.creeLe),
     texte: v.texte,
     reponse: v.reponse ?? undefined,
+    aimeParPro: v.aimeParPro,
     experience: v.verifie ? (v.cibleType === "magasin" ? "achat" : "prestation") : undefined,
   };
 }

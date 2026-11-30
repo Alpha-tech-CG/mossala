@@ -48,6 +48,7 @@ import type {
   SignalementDoc,
 } from "@/lib/backend/modele";
 import { PROFIL_OWNER, profilPeut } from "@/lib/backend/modele";
+import { alertesAvis } from "@/lib/intelligence";
 import { PanneauAvis, PanneauClients, PanneauContacts, PanneauPros, PanneauRealisations, PanneauSignalements } from "./Panneaux";
 import { PanneauAnnonceurs, PanneauJournal, PanneauMetiers, PanneauPublicites } from "./PanneauxSite";
 import { PanneauCommentaires } from "./PanneauCommentaires";
@@ -278,7 +279,7 @@ export function Backoffice() {
     if (!donnees) return null;
     switch (o) {
       case "avis":
-        return donnees.avis.filter((v) => v.statut === "a_moderer").length;
+        return alertesAvis(donnees.avis, donnees.signalements).length;
       case "pros":
         return donnees.pros.filter((p) => p.statut === "en_verification").length;
       case "realisations":
@@ -466,7 +467,7 @@ export function Backoffice() {
               ) : vue === "equipe" ? (
                 <PanneauEquipe membres={donnees.membres} agir={agir} apercu={apercu} onApercu={setApercu} />
               ) : vue === "avis" ? (
-                <PanneauAvis avis={donnees.avis} agir={agir} />
+                <PanneauAvis avis={donnees.avis} signalements={donnees.signalements} agir={agir} />
               ) : vue === "commentaires" ? (
                 <PanneauCommentaires commentaires={donnees.commentaires} agir={agir} />
               ) : vue === "pros" ? (

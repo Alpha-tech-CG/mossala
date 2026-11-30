@@ -73,6 +73,8 @@ export type Avis = {
   date: string;
   texte: string;
   reponse?: string;
+  /** le professionnel a « aimé » cet avis */
+  aimeParPro?: boolean;
   /** Ce que l'auteur a réellement vécu : seule une prestation ou un achat confirmé compte comme avis vérifié. */
   experience?: "prestation" | "achat" | "devis" | "contact";
 };
