@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Clock, FileText, MapPin, PenLine, Phone, Star } from "lucide-react";
 import { Signaler } from "@/components/Engagement";
+import { ReponseAvis } from "@/components/ReponseAvis";
 import { BackHeader, BoutiquePhoto } from "@/components/ui";
 import { boutiques, note, rayonsBoutique } from "@/lib/data";
 import { avisPublies } from "@/lib/backend/serveur";
@@ -102,6 +103,7 @@ export default async function BoutiquePage(props: PageProps<"/quincaillerie/bout
                   ))}
                 </p>
                 {v.texte && <p className="mt-2 text-sm">{v.texte}</p>}
+                <ReponseAvis avisId={v.id} cibleId={b.id} reponse={v.reponse} aime={v.aimeParPro} proPrenom={b.nom} />
                 <Signaler
                   cible="avis"
                   cibleId={v.id ?? `${b.id}/${v.auteur}`}

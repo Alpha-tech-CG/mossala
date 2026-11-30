@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Eye, Pencil, RotateCcw, Save, ShieldOff, Trash2, UserPlus, Users, X } from "lucide-react";
+import { Briefcase, Check, Eye, Pencil, RotateCcw, Save, ShieldOff, Trash2, UserPlus, Users, X } from "lucide-react";
 import {
   type MembreDoc,
   type Permission,
   type ProfilEquipe,
   LIBELLES_PERMISSIONS,
+  MISSIONS_TYPES,
   PERMISSIONS,
 } from "@/lib/backend/modele";
 import { Action, Carte, Pastille, Vide, correspond, dateHeure } from "./Panneaux";
@@ -34,11 +35,59 @@ function ChoixPermissions({
   );
 }
 
+/** Missions types : un clic coche les tâches du poste et propose un intitulé de mission. */
+function ChoixMission({
+  permissions,
+  onChoisir,
+}: {
+  permissions: Permission[];
+  onChoisir: (mission: string, p: Permission[]) => void;
+}) {
+  const meme = (p: Permission[]) => p.length === permissions.length && p.every((x) => permissions.includes(x));
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {MISSIONS_TYPES.map((m) => (
+        <button
+          key={m.id}
+          type="button"
+          onClick={() => onChoisir(m.titre, m.permissions)}
+          aria-pressed={meme(m.permissions)}
+          className={`rounded-xl px-3 py-2.5 text-left text-sm ring-1 transition ${
+            meme(m.permissions) ? "bg-secondary ring-primary" : "bg-card ring-border hover:ring-primary/50"
+          }`}
+        >
+          <span className="flex items-center gap-1.5 font-bold">
+            <Briefcase className="size-3.5 text-primary" /> {m.titre}
+          </span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">{m.detail}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Champ texte de la mission confiée. */
+function ChampMission({ valeur, onChange }: { valeur: string; onChange: (v: string) => void }) {
+  return (
+    <label className="mt-4 block text-sm font-semibold">
+      Mission confiée
+      <input
+        value={valeur}
+        onChange={(e) => onChange(e.target.value)}
+        maxLength={160}
+        placeholder="Ex. Traiter les alertes d’avis chaque matin"
+        className="mt-1.5 w-full rounded-xl border border-border bg-white px-4 py-2.5 text-base"
+      />
+    </label>
+  );
+}
+
 /** Formulaire d'invitation d'un membre (replié par défaut). */
 function Inviter({ agir }: { agir: Agir }) {
   const [ouvert, setOuvert] = useState(false);
   const [nom, setNom] = useState("");
   const [identifiant, setIdentifiant] = useState("");
+  const [mission, setMission] = useState("");
   const [permissions, setPermissions] = useState<Permission[]>([]);
 
   if (!ouvert)
@@ -55,6 +104,7 @@ function Inviter({ agir }: { agir: Agir }) {
   const reinitialiser = () => {
     setNom("");
     setIdentifiant("");
+    setMission("");
     setPermissions([]);
     setOuvert(false);
   };
@@ -71,7 +121,7 @@ function Inviter({ agir }: { agir: Agir }) {
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         La personne doit s’être connectée au moins une fois sur le site (par SMS ou par email). Saisissez le numéro
-        ou l’email de ce compte, puis cochez les tâches que vous lui confiez.
+        ou l’email de ce compte, choisissez sa mission, puis ajustez si besoin les tâches cochées.
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="block text-sm font-semibold">
@@ -93,14 +143,23 @@ function Inviter({ agir }: { agir: Agir }) {
           />
         </label>
       </div>
-      <p className="mt-4 mb-2 text-sm font-semibold">Tâches confiées</p>
+      <p className="mt-4 mb-2 text-sm font-semibold">Mission type</p>
+      <ChoixMission
+        permissions={permissions}
+        onChoisir={(titre, p) => {
+          setPermissions(p);
+          if (!mission.trim() || MISSIONS_TYPES.some((m) => m.titre === mission)) setMission(titre);
+        }}
+      />
+      <ChampMission valeur={mission} onChange={setMission} />
+      <p className="mt-4 mb-2 text-sm font-semibold">Tâches confiées (accès dans la console)</p>
       <ChoixPermissions valeur={permissions} onChange={setPermissions} />
       <div className="mt-4 flex flex-wrap gap-2">
         <Action
           ton="principal"
           onClick={async () => {
             if (!nom.trim() || !identifiant.trim()) return;
-            await agir((a) => a.inviterMembre(nom.trim(), identifiant.trim(), permissions));
+            await agir((a) => a.inviterMembre(nom.trim(), identifiant.trim(), mission.trim(), permissions));
             reinitialiser();
           }}
         >
@@ -126,6 +185,7 @@ function LigneMembre({
 }) {
   const [edition, setEdition] = useState(false);
   const [permissions, setPermissions] = useState<Permission[]>(m.permissions);
+  const [mission, setMission] = useState(m.mission);
 
   if (m.role === "owner")
     return (
@@ -147,27 +207,43 @@ function LigneMembre({
             {m.actif ? <Pastille ton="ok">Actif</Pastille> : <Pastille ton="non">Désactivé</Pastille>}
           </p>
           <p className="mt-0.5 text-sm text-muted-foreground">{m.identifiant}</p>
+          {!edition && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-sm">
+              <Briefcase className="size-3.5 shrink-0 text-primary" />
+              {m.mission ? <span className="font-semibold">{m.mission}</span> : <span className="text-muted-foreground">Mission non précisée</span>}
+            </p>
+          )}
         </div>
         <p className="text-xs text-muted-foreground">{m.majLe ? `Modifié le ${dateHeure(m.majLe)}` : ""}</p>
       </div>
 
       {edition ? (
         <div className="mt-3">
+          <ChoixMission
+            permissions={permissions}
+            onChoisir={(titre, p) => {
+              setPermissions(p);
+              if (!mission.trim() || MISSIONS_TYPES.some((x) => x.titre === mission)) setMission(titre);
+            }}
+          />
+          <ChampMission valeur={mission} onChange={setMission} />
+          <p className="mt-4 mb-2 text-sm font-semibold">Tâches confiées</p>
           <ChoixPermissions valeur={permissions} onChange={setPermissions} />
           <div className="mt-3 flex flex-wrap gap-2">
             <Action
               ton="principal"
               onClick={async () => {
-                await agir((a) => a.modifierMembre(m, { permissions }));
+                await agir((a) => a.modifierMembre(m, { mission: mission.trim(), permissions }));
                 setEdition(false);
               }}
             >
-              <Save className="size-3.5" /> Enregistrer les droits
+              <Save className="size-3.5" /> Enregistrer la mission
             </Action>
             <button
               type="button"
               onClick={() => {
                 setPermissions(m.permissions);
+                setMission(m.mission);
                 setEdition(false);
               }}
               className="px-2 py-2 text-xs font-semibold text-muted-foreground"
@@ -193,7 +269,7 @@ function LigneMembre({
       <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
         {!edition && (
           <Action onClick={async () => setEdition(true)}>
-            <Pencil className="size-3.5" /> Modifier les droits
+            <Pencil className="size-3.5" /> Modifier la mission
           </Action>
         )}
         <Action onClick={async () => onApercu({ role: "membre", permissions: m.permissions })}>
@@ -247,7 +323,7 @@ export function PanneauEquipe({
         </p>
         <p className="mt-1.5">
           Vous êtes le responsable : vous seul voyez cette page. Ajoutez des membres et confiez à chacun des tâches
-          précises (modérer les avis, vérifier les réalisations, répondre aux messages…). Un membre ne voit dans la
+          précises (traiter les alertes d’avis, vérifier les réalisations, répondre aux messages…). Un membre ne voit dans la
           console <strong>que</strong> les sections que vous lui avez confiées. Utilisez « Prévisualiser sa vue » pour
           voir la console exactement comme lui.
         </p>

@@ -133,7 +133,7 @@ export function Evaluation({
         <CheckCircle2 className="size-14 text-success" />
         <h2 className="mt-4 font-serif text-2xl">Merci pour votre avis</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Il sera publié après une vérification par notre équipe. {qui} pourra y répondre publiquement.
+          Il est publié dès maintenant. {qui} pourra y répondre publiquement.
         </p>
         <Link
           href={retour}
@@ -294,7 +294,7 @@ export function Evaluation({
         Publier mon avis
       </button>
       <p className="text-center text-xs text-muted-foreground">
-        Un seul avis par {t.unite}. Les avis sont modérés, et un avis négatif n’est jamais retiré à la demande du{" "}
+        Un seul avis par {t.unite}. Votre avis est publié tout de suite, et un avis négatif n’est jamais retiré à la demande du{" "}
         {type === "artisan" ? "professionnel" : "magasin"}.
       </p>
     </form>

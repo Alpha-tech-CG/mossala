@@ -162,7 +162,7 @@ exports.verifierCodeEmail = onCall(async (req) => {
 // ——————————————————————————————————————————————————————————————
 
 // Tâches déléguables (doit rester synchronisé avec src/lib/backend/modele.ts et firestore.rules).
-const PERMISSIONS = ["avis", "signalements", "realisations", "pros", "clients", "publicites", "annonceurs", "contacts", "metiers"];
+const PERMISSIONS = ["avis", "commentaires", "signalements", "realisations", "pros", "clients", "publicites", "annonceurs", "contacts", "metiers"];
 const normaliserPermissions = (x) => (Array.isArray(x) ? PERMISSIONS.filter((p) => x.includes(p)) : []);
 
 /** Donne ou retire le claim `admin` à un compte, en gardant ses autres claims. */
@@ -183,6 +183,7 @@ exports.gererMembre = onCall(async (req) => {
     const nom = String(req.data?.nom ?? "").trim().slice(0, 80);
     const identifiant = String(req.data?.identifiant ?? "").trim();
     const permissions = normaliserPermissions(req.data?.permissions);
+    const mission = String(req.data?.mission ?? "").trim().slice(0, 160);
     if (!nom) throw new HttpsError("invalid-argument", "Le nom du membre est obligatoire.");
     let u;
     try {
@@ -201,6 +202,7 @@ exports.gererMembre = onCall(async (req) => {
       nom,
       identifiant: u.phoneNumber ?? u.email ?? identifiant,
       role: "membre",
+      mission,
       permissions,
       actif: true,
       parId: req.auth.uid,
@@ -217,6 +219,7 @@ exports.gererMembre = onCall(async (req) => {
     if (snap.data().role === "owner") throw new HttpsError("failed-precondition", "On ne modifie pas un responsable depuis la console.");
     const maj = { majLe: FieldValue.serverTimestamp(), parId: req.auth.uid };
     if (req.data.nom !== undefined) maj.nom = String(req.data.nom).trim().slice(0, 80);
+    if (req.data.mission !== undefined) maj.mission = String(req.data.mission).trim().slice(0, 160);
     if (req.data.permissions !== undefined) maj.permissions = normaliserPermissions(req.data.permissions);
     if (req.data.actif !== undefined) maj.actif = Boolean(req.data.actif);
     await db.doc(`equipe/${uid}`).set(maj, { merge: true });

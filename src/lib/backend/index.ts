@@ -6,9 +6,9 @@ export { envoyerCodeEmail, envoyerCodeSms, nettoyerVerification } from "./fireba
 export { creerProfilPro } from "./pros";
 export { SUJETS_CONTACT, envoyerMessageContact } from "./contact";
 export type { MessageContact } from "./contact";
-export { AvisDejaDonne, envoyerSignalement, publierAvis, repondreAvis } from "./avis";
+export { AvisDejaDonne, aimerAvis, envoyerSignalement, publierAvis, repondreAvis } from "./avis";
 export type { NouvelAvis, NouveauSignalement } from "./avis";
-export { estMonCommentaire, lireCommentaires, publierCommentaire, retirerCommentaire } from "./commentaires";
+export { aimerCommentaire, estMonCommentaire, lireCommentaires, publierCommentaire, retirerCommentaire, suisLePro } from "./commentaires";
 export type { NouveauCommentaire } from "./commentaires";
 export { envoyerDemandeAnnonceur, proposerMetier } from "./demandes";
 export type { NouvelleDemandeAnnonceur } from "./demandes";

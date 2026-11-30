@@ -19,6 +19,7 @@ import { auth, db, estAdmin, estOwner, gererMembreDistant, stockage } from "./fi
 import { idLocal, lireLocal, modifierLocal } from "./local";
 import {
   type AvisDoc,
+  type DecisionAlerte,
   type CommentaireDoc,
   type ContactDoc,
   type DemandeAnnonceurDoc,
@@ -135,25 +136,25 @@ export async function listerMembres(): Promise<MembreDoc[]> {
   return snap.docs.map((d) => versMembre(d.id, d.data()));
 }
 
-export async function inviterMembre(nom: string, identifiant: string, permissions: Permission[]): Promise<void> {
+export async function inviterMembre(nom: string, identifiant: string, mission: string, permissions: Permission[]): Promise<void> {
   if (!BACKEND_ACTIF) {
     const maintenant = Date.now();
     modifierLocal((b) => ({
       ...b,
       membres: [
-        { id: idLocal(), nom, identifiant, role: "membre", permissions, actif: true, parId: "maquette", creeLe: maintenant, majLe: maintenant },
+        { id: idLocal(), nom, identifiant, role: "membre", mission, permissions, actif: true, parId: "maquette", creeLe: maintenant, majLe: maintenant },
         ...b.membres,
       ],
     }));
   } else {
-    await gererMembreDistant({ action: "inviter", identifiant, nom, permissions });
+    await gererMembreDistant({ action: "inviter", identifiant, nom, mission, permissions });
   }
   await noter("Membre ajouté à l’équipe", nom);
 }
 
 export async function modifierMembre(
   m: MembreDoc,
-  champs: { nom?: string; permissions?: Permission[]; actif?: boolean },
+  champs: { nom?: string; mission?: string; permissions?: Permission[]; actif?: boolean },
 ): Promise<void> {
   if (!BACKEND_ACTIF) {
     modifierLocal((b) => ({
@@ -164,7 +165,7 @@ export async function modifierMembre(
     await gererMembreDistant({ action: "modifier", uid: m.id, ...champs });
   }
   const action =
-    champs.actif === false ? "Membre désactivé" : champs.actif === true ? "Membre réactivé" : "Permissions d’un membre modifiées";
+    champs.actif === false ? "Membre désactivé" : champs.actif === true ? "Membre réactivé" : "Mission d’un membre modifiée";
   await noter(action, m.nom);
 }
 
@@ -187,7 +188,7 @@ export async function listerAvis(): Promise<AvisDoc[]> {
 
 export async function modererAvis(
   id: string,
-  champs: { statut: StatutAvis; verifie: boolean; motifRefus: string | null },
+  champs: { statut: StatutAvis; verifie: boolean; motifRefus: string | null; alerte: DecisionAlerte | null },
   action: string,
   libelle: string,
 ): Promise<void> {

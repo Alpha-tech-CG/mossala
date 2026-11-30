@@ -1,23 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, PenLine } from "lucide-react";
+import { Heart, Loader2, PenLine } from "lucide-react";
 import { useSession } from "@/lib/session";
-import { messageErreur, repondreAvis } from "@/lib/backend";
+import { aimerAvis, messageErreur, repondreAvis } from "@/lib/backend";
 
 /**
- * Réponse publique du professionnel sous un avis. Tout le monde voit la réponse ; seul le
- * professionnel ciblé (compte connecté == cibleId) voit l'éditeur pour répondre ou corriger.
+ * Réponse publique et « J'aime » du professionnel sous un avis (artisan ou magasin). Tout le
+ * monde voit la réponse et le cœur ; seul le professionnel ciblé (compte connecté == cibleId)
+ * peut répondre, corriger sa réponse ou aimer l'avis.
  */
 export function ReponseAvis({
   avisId,
   cibleId,
   reponse,
+  aime: aimeInitial,
   proPrenom,
 }: {
   avisId?: string;
   cibleId: string;
   reponse?: string;
+  aime?: boolean;
   proPrenom: string;
 }) {
   const s = useSession();
@@ -26,10 +29,38 @@ export function ReponseAvis({
   const [edition, setEdition] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState("");
+  const [aime, setAime] = useState(Boolean(aimeInitial));
   const estLePro = Boolean(avisId) && s.session?.id === cibleId;
+
+  const basculerAime = async () => {
+    const suivant = !aime;
+    setAime(suivant);
+    try {
+      await aimerAvis(avisId as string, suivant);
+    } catch (err) {
+      setAime(!suivant);
+      setErreur(messageErreur(err));
+    }
+  };
 
   return (
     <>
+      {estLePro ? (
+        <button
+          type="button"
+          onClick={basculerAime}
+          aria-pressed={aime}
+          className={`mt-2 flex items-center gap-1 text-xs font-semibold ${aime ? "text-destructive" : "text-muted-foreground hover:text-destructive"}`}
+        >
+          <Heart className={`size-3.5 ${aime ? "fill-current" : ""}`} /> {aime ? "Vous aimez cet avis" : "J’aime"}
+        </button>
+      ) : (
+        aime && (
+          <p className="mt-2 flex items-center gap-1 text-xs font-semibold text-destructive">
+            <Heart className="size-3.5 fill-current" /> Aimé par {proPrenom}
+          </p>
+        )
+      )}
       {enregistre && !edition && (
         <p className="mt-3 border-l-2 border-primary pl-3 text-sm text-muted-foreground">
           <span className="font-bold text-foreground">Réponse de {proPrenom} : </span>

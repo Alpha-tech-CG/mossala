@@ -165,7 +165,7 @@ export default async function ArtisanPage(props: PageProps<"/artisans/[id]">) {
                       ))}
                     </p>
                     <p className="mt-2 text-sm">{v.texte}</p>
-                    <ReponseAvis avisId={v.id} cibleId={a.id} reponse={v.reponse} proPrenom={a.nom.split(" ")[0]} />
+                    <ReponseAvis avisId={v.id} cibleId={a.id} reponse={v.reponse} aime={v.aimeParPro} proPrenom={a.nom.split(" ")[0]} />
                     <Signaler
                       cible="avis"
                       cibleId={v.id ?? `${a.id}/${v.auteur}`}

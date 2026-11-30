@@ -124,8 +124,8 @@ export async function estOwner(): Promise<boolean> {
 
 /** Données passées à la Cloud Function gererMembre (réservée au responsable). */
 export type ActionMembre =
-  | { action: "inviter"; identifiant: string; nom: string; permissions: string[] }
-  | { action: "modifier"; uid: string; nom?: string; permissions?: string[]; actif?: boolean }
+  | { action: "inviter"; identifiant: string; nom: string; mission: string; permissions: string[] }
+  | { action: "modifier"; uid: string; nom?: string; mission?: string; permissions?: string[]; actif?: boolean }
   | { action: "revoquer"; uid: string };
 
 /** Crée, modifie ou révoque un membre de l'équipe (côté serveur : pose les droits et la fiche). */
